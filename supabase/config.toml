@@ -1,0 +1,44 @@
+project_id = "relay"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+
+[db]
+port = 54322
+major_version = 15
+
+[realtime]
+enabled = true
+
+[studio]
+enabled = true
+port = 54323
+
+# Local email inbox (view sign-in codes at http://localhost:54324)
+[inbucket]
+enabled = true
+port = 54324
+
+[auth]
+enabled = true
+site_url = "http://localhost:1420"
+jwt_expiry = 3600
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+otp_length = 6
+otp_expiry = 3600
+
+# The desktop app signs in with a 6-digit code (no deep-link redirect needed),
+# so the email must include {{ .Token }}.
+[auth.email.template.magic_link]
+subject = "Your Relay sign-in code"
+content_path = "./supabase/templates/magic_link.html"
+
+[auth.email.template.confirmation]
+subject = "Your Relay sign-in code"
+content_path = "./supabase/templates/magic_link.html"

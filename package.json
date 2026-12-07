@@ -1,0 +1,12 @@
+{
+  "name": "relay",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm --filter @relay/desktop tauri dev",
+    "dev:web": "pnpm --filter @relay/desktop dev",
+    "build": "pnpm --filter @relay/desktop tauri build",
+    "typecheck": "pnpm --filter @relay/desktop typecheck",
+    "test": "pnpm --filter @relay/desktop test"
+  },
+  "packageManager": "pnpm@9.12.0"
+}

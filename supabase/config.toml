@@ -17,7 +17,7 @@ enabled = true
 port = 54323
 
 # Local email inbox (view sign-in codes at http://localhost:54324)
-[inbucket]
+[local_smtp]
 enabled = true
 port = 54324
 

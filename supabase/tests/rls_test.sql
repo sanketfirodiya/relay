@@ -1,9 +1,6 @@
 -- RLS & trigger smoke test. Run after shim.sql + migrations. Aborts on first failure.
 \set ON_ERROR_STOP 1
-grant usage on schema public to authenticated;
-grant all on all tables in schema public to authenticated;
-grant all on all sequences in schema public to authenticated;
-grant execute on all functions in schema public to authenticated;
+-- Use the actual migration grants so missing API permissions fail this test.
 
 insert into auth.users values
   ('11111111-1111-1111-1111-111111111111', 'alice@acme.dev'),

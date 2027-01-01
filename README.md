@@ -57,7 +57,7 @@ supabase db push
 ```
 
 Then in the Supabase dashboard:
-1. **Auth → Email templates → Magic link:** include `{{ .Token }}`. The desktop app signs in with a 6-digit code instead of a redirect link. See `supabase/templates/magic_link.html`.
+1. **Authentication → Emails:** update both **Magic link or OTP** and **Confirm sign up** to include `{{ .Token }}` instead of a `{{ .ConfirmationURL }}` link. The desktop app signs in with the emailed code; its length is configured under **Sign In / Providers → Email → Email OTP length** (local development uses 6 digits). See `supabase/templates/magic_link.html`. Local template settings in `supabase/config.toml` are not applied to hosted Auth by `supabase db push`.
 2. **Auth → SMTP:** configure a real sender for production.
 3. Point the app's `.env` at the project URL and anon key, then run `pnpm build` to produce installers.
 

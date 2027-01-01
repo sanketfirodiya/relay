@@ -41,8 +41,8 @@ export function SignIn() {
           </form>
         ) : (
           <form onSubmit={(e) => (e.preventDefault(), verify())}>
-            <label>Enter the 6-digit code sent to {email}</label>
-            <input autoFocus inputMode="numeric" value={code} onChange={(e) => setCode(e.target.value)} placeholder="123456" className="code" />
+            <label>Enter the sign-in code sent to {email}</label>
+            <input autoFocus inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Sign-in code" className="code" />
             <button className="primary" disabled={busy || code.length < 6}>{busy ? "Verifying…" : "Sign in"}</button>
             <button type="button" className="link" onClick={() => setStage("email")}>Use a different email</button>
           </form>

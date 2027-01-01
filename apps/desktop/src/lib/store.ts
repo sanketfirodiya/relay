@@ -2,8 +2,9 @@ import { create } from "zustand";
 import type { RealtimeChannel, Session } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
 import { history, localSecrets, prefs } from "./local";
-import { sendHttp } from "./http";
+import { clearAllCookieJars, sendHttp } from "./http";
 import { buildHttpRequest, resolveVariables } from "./vars";
+import { prepareImport, type ImportPlan } from "./postman";
 import {
   REQUEST_FIELDS,
   type Collection,
@@ -68,7 +69,8 @@ interface State {
   refreshMembers(): Promise<void>;
 
   // collections & items
-  createCollection(name: string): Promise<void>;
+  importPostman(plan: ImportPlan, activateEnvironment: boolean): Promise<void>;
+  createCollection(name: string): Promise<Collection>;
   renameCollection(id: string, name: string): Promise<void>;
   deleteCollection(id: string): Promise<void>;
   createItem(collectionId: string, kind: Item["kind"], parentId?: string | null): Promise<void>;
@@ -246,6 +248,7 @@ export const useStore = create<State>((set, get) => {
     async setSession(session) {
       set({ session });
       if (!session) {
+        try { await clearAllCookieJars(); } catch { get().flash("Could not clear native cookies. Quit Relay to clear them."); }
         if (channel) supabase.removeChannel(channel);
         channel = null;
         set({ me: null, workspaces: [], workspaceId: null, items: {}, collections: [], drafts: {}, openTabs: [] });
@@ -321,11 +324,64 @@ export const useStore = create<State>((set, get) => {
       set({ members, role: members.find((m) => m.user_id === get().me?.id)?.role ?? null });
     },
 
+    async importPostman(plan, activateEnvironment) {
+      const workspaceId = get().workspaceId;
+      if (!workspaceId || !get().role || !["editor", "admin", "owner"].includes(get().role!))
+        throw new Error("Only workspace editors can import collections and environments.");
+      const { payload, secrets } = prepareImport(plan);
+      const staged: string[] = [];
+      let retainSecrets = false;
+      try {
+        for (const entry of secrets) {
+          if (Object.keys(localSecrets.get(entry.envId)).length) throw new Error("This import has already been saved. Choose the files again to import another copy.");
+          staged.push(entry.envId);
+          try { localSecrets.setAll(entry.envId, entry.values); }
+          catch { throw new Error("Could not save secret values on this computer. Free local storage and try again; nothing was imported."); }
+        }
+        const uncertainResult = "Could not confirm the import result. Reload Relay before trying again. Any local secret values have been kept.";
+        let response;
+        try { response = await supabase.rpc("import_postman", { target_workspace: workspaceId, payload }); }
+        catch {
+          retainSecrets = true;
+          throw new Error(uncertainResult);
+        }
+        const { data, error } = response;
+        if (error) {
+          if (!error.code) {
+            retainSecrets = true;
+            throw new Error(uncertainResult);
+          }
+          if (error.code === "PGRST202") throw new Error("The import database migration is missing. Apply the latest Supabase migrations and try again.");
+          throw new Error(error.message);
+        }
+        retainSecrets = true;
+        const imported = data as { collections: Collection[]; items: Item[]; environments: Environment[] };
+        if (get().workspaceId === workspaceId) {
+          set((s) => ({
+            collections: [...s.collections.filter((c) => !imported.collections.some((x) => x.id === c.id)), ...imported.collections].sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)),
+            environments: [...s.environments.filter((e) => !imported.environments.some((x) => x.id === e.id)), ...imported.environments].sort((a, b) => a.name.localeCompare(b.name)),
+            items: { ...s.items, ...Object.fromEntries(imported.items.map((item) => [item.id, item])) },
+          }));
+          if (activateEnvironment && plan.environments[0]) get().setEnv(plan.environments[0].id);
+        }
+      } catch (error) {
+        for (const envId of retainSecrets ? [] : staged) {
+          try { localSecrets.remove(envId); } catch { /* A failed import must not hide the original error. */ }
+        }
+        throw error;
+      }
+    },
+
     async createCollection(name) {
-      const { error } = await supabase
+      const workspaceId = get().workspaceId;
+      const { data, error } = await supabase
         .from("collections")
-        .insert({ workspace_id: get().workspaceId, name, sort_order: get().collections.length });
+        .insert({ workspace_id: workspaceId, name, sort_order: get().collections.length })
+        .select().single();
       fail(error);
+      const collection = data as Collection;
+      if (get().workspaceId === workspaceId) set((s) => ({ collections: [...s.collections.filter((c) => c.id !== collection.id), collection] }));
+      return collection;
     },
 
     async renameCollection(id, name) {
@@ -506,9 +562,13 @@ export const useStore = create<State>((set, get) => {
     async send(itemId) {
       const d = get().drafts[itemId];
       if (!d) return;
+      if (!d.fields.url.trim()) return get().flash("Add a request URL before sending.");
       const env = get().environments.find((e) => e.id === get().envId);
       const vars = env ? resolveVariables(env.variables, localSecrets.get(env.id)) : {};
       const req = buildHttpRequest(d.fields, vars);
+      const workspaceId = get().workspaceId;
+      const userId = get().session?.user.id ?? get().me?.id;
+      if (workspaceId && userId) req.cookie_scope = { user_id: userId, workspace_id: workspaceId, environment_id: get().envId };
       set((s) => ({ responses: { ...s.responses, [itemId]: { loading: true } } }));
       try {
         const res = await sendHttp(req);

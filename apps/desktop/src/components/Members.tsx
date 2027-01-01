@@ -4,6 +4,7 @@ import { supabase } from "../lib/supabase";
 import { atLeast, type Invite, type Role } from "../lib/types";
 import { Avatar, Modal, timeAgo } from "./ui";
 import { confirmAction } from "./dialogs";
+import { Icon } from "./Icon";
 
 const ROLE_HELP: Record<Role, string> = {
   owner: "Full control, including deleting the workspace",
@@ -105,7 +106,7 @@ export function MembersModal({ onClose }: { onClose(): void }) {
             <tbody>
               {invites.map((i) => (
                 <tr key={i.id}>
-                  <td>✉️</td>
+                  <td><Icon name="mail" /></td>
                   <td>{i.email}<div className="muted small">invited {timeAgo(i.created_at)}</div></td>
                   <td><span className="pill">{i.role}</span></td>
                   <td><button className="link danger-link" onClick={async () => { await supabase.from("workspace_invites").delete().eq("id", i.id); void loadInvites(); }}>Revoke</button></td>

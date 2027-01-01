@@ -10,6 +10,12 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@fontsource/ibm-plex-mono':
+        specifier: ^6.0.2
+        version: 6.0.2
+      '@fontsource/ibm-plex-sans':
+        specifier: ^6.0.3
+        version: 6.0.3
       '@supabase/supabase-js':
         specifier: ^2.45.0
         version: 2.120.0
@@ -270,6 +276,12 @@ packages:
     engines: {node: '>=12'}
     cpu: [x64]
     os: [win32]
+
+  '@fontsource/ibm-plex-mono@6.0.2':
+    resolution: {integrity: sha512-V/9XUpu/iwziyfqqoXkUIaj5ZtlEqXOazKImPg9WSL2vlx4GK1zUhSgnquJuv8S4f+FGAl9YdQCBsa16OR0sig==}
+
+  '@fontsource/ibm-plex-sans@6.0.3':
+    resolution: {integrity: sha512-+sbE8+32YTPg3rq7NCZDSX+8ZHSJyo4dtF1nRb1bvPr7gRfG8EJwJcnnBGuGJBnhSq5845Fr/1Xc/3baS7HD7A==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -1063,6 +1075,10 @@ snapshots:
 
   '@esbuild/win32-x64@0.21.5':
     optional: true
+
+  '@fontsource/ibm-plex-mono@6.0.2': {}
+
+  '@fontsource/ibm-plex-sans@6.0.3': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:

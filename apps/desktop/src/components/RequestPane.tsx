@@ -6,6 +6,7 @@ import { resolveVariables, unresolved } from "../lib/vars";
 import { atLeast, METHODS, type AuthConfig, type BodyMode, type Revision } from "../lib/types";
 import { Avatar, KVEditor, MethodBadge, timeAgo } from "./ui";
 import { ResponseView } from "./ResponseView";
+import { Icon } from "./Icon";
 
 export function Tabs() {
   const openTabs = useStore((s) => s.openTabs);
@@ -15,17 +16,24 @@ export function Tabs() {
   const { openItem, closeTab } = useStore.getState();
   if (!openTabs.length) return null;
   return (
-    <div className="tabs">
+    <div className="tabs" role="tablist" aria-label="Open requests">
       {openTabs.map((id) => {
         const d = drafts[id];
         const item = items[id];
         if (!item) return null;
         return (
-          <div key={id} className={`tab ${id === active ? "on" : ""}`} onClick={() => openItem(id)} onAuxClick={() => closeTab(id)}>
+          <div key={id} className={`tab ${id === active ? "on" : ""}`} role="tab" aria-selected={id === active} tabIndex={id === active ? 0 : -1} onKeyDown={(e) => {
+            if (e.target !== e.currentTarget) return;
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openItem(id); }
+            const ids = openTabs.filter((tabId) => items[tabId]);
+            const index = ids.indexOf(id);
+            const next = e.key === "ArrowRight" ? (index + 1) % ids.length : e.key === "ArrowLeft" ? (index - 1 + ids.length) % ids.length : e.key === "Home" ? 0 : e.key === "End" ? ids.length - 1 : -1;
+            if (next >= 0) { e.preventDefault(); openItem(ids[next]); e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus(); }
+          }} onClick={() => openItem(id)} onAuxClick={(e) => e.button === 1 && closeTab(id)}>
             <MethodBadge method={d?.fields.method ?? item.method} />
             <span className="label">{d?.fields.name ?? item.name}</span>
             {d?.dirty && <span className="dot">●</span>}
-            <button className="ghost x" onClick={(e) => (e.stopPropagation(), closeTab(id))} aria-label="Close tab">✕</button>
+            <button className="ghost icon-button x" onClick={(e) => (e.stopPropagation(), closeTab(id))} aria-label={`Close ${d?.fields.name ?? item.name}`}><Icon name="x" size={13} /></button>
           </div>
         );
       })}
@@ -36,6 +44,7 @@ export function Tabs() {
 export function RequestPane({ itemId }: { itemId: string }) {
   const draft = useStore((s) => s.drafts[itemId]);
   const item = useStore((s) => s.items[itemId]);
+  const collection = useStore((s) => s.collections.find((c) => c.id === item?.collection_id));
   const role = useStore((s) => s.role);
   const presence = useStore((s) => s.presence);
   const me = useStore((s) => s.me);
@@ -49,6 +58,7 @@ export function RequestPane({ itemId }: { itemId: string }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector('[aria-modal="true"]')) return;
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key === "s") {
         e.preventDefault();
@@ -88,32 +98,37 @@ export function RequestPane({ itemId }: { itemId: string }) {
       )}
       {!canEdit && <div className="banner info">You have view-only access to this workspace. You can still send requests and comment.</div>}
 
+      <div className="request-breadcrumb"><Icon name="collection" size={14} /><span>{collection?.name ?? "Collection"}</span><Icon name="chevron-right" size={12} /><span>Request</span></div>
+
       <div className="req-head">
-        <input className="req-name" value={f.name} readOnly={!canEdit} onChange={(e) => editDraft(itemId, { name: e.target.value })} />
+        <input className="req-name" aria-label="Request name" value={f.name} readOnly={!canEdit} onChange={(e) => editDraft(itemId, { name: e.target.value })} />
         <div className="presence">
           {others.map((p) => <Avatar key={p.user_id} name={p.email} title={`${p.email} is viewing`} />)}
         </div>
-        <span className="muted small" title={new Date(item.updated_at).toLocaleString()}>
-          v{item.version} · edited by {name(item.updated_by)} {timeAgo(item.updated_at)}
+        <span className={`request-save-state ${draft.dirty ? "unsaved" : ""}`}>
+          {draft.dirty ? "Unsaved changes" : `Version ${item.version}`}
         </span>
-        <button className={side === "comments" ? "on" : ""} onClick={() => setSide(side === "comments" ? null : "comments")}>💬 Comments</button>
-        <button className={side === "history" ? "on" : ""} onClick={() => setSide(side === "history" ? null : "history")}>🕘 Changes</button>
+        <span className="muted small request-edited" title={new Date(item.updated_at).toLocaleString()}>{name(item.updated_by)} saved {timeAgo(item.updated_at)}</span>
+        <button className={`ghost icon-button ${side === "comments" ? "on" : ""}`} title="Comments" aria-label="Toggle comments" aria-pressed={side === "comments"} onClick={() => setSide(side === "comments" ? null : "comments")}><Icon name="message" /></button>
+        <button className={`ghost icon-button ${side === "history" ? "on" : ""}`} title="Change history" aria-label="Toggle change history" aria-pressed={side === "history"} onClick={() => setSide(side === "history" ? null : "history")}><Icon name="clock" /></button>
+        {canEdit && <button className="save-button" onClick={() => saveItem(itemId)} disabled={!draft.dirty} title="Save for the team (⌘S)"><Icon name="check" size={14} />Save</button>}
       </div>
 
       <div className="urlbar">
-        <select value={f.method} disabled={!canEdit} onChange={(e) => editDraft(itemId, { method: e.target.value })} className={`m-${f.method.toLowerCase()}`}>
+        <select aria-label="HTTP method" value={f.method} disabled={!canEdit} onChange={(e) => editDraft(itemId, { method: e.target.value })} className={`m-${f.method.toLowerCase()}`}>
+          {!METHODS.some((method) => method === f.method) && <option>{f.method}</option>}
           {METHODS.map((m) => <option key={m}>{m}</option>)}
         </select>
         <input
           className="url"
-          placeholder="https://api.example.com/v1/users  —  use {{variables}} from your environment"
+          aria-label="Request URL"
+          placeholder="https://api.example.com/v1/users"
           value={f.url}
           readOnly={!canEdit}
           onChange={(e) => editDraft(itemId, { url: e.target.value })}
-          onKeyDown={(e) => e.key === "Enter" && send(itemId)}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (!loading) void send(itemId); } }}
         />
-        <button className="primary" onClick={() => send(itemId)} disabled={loading} title="Send (⌘↵)">{loading ? "Sending…" : "Send"}</button>
-        {canEdit && <button onClick={() => saveItem(itemId)} disabled={!draft.dirty} title="Save for the team (⌘S)">Save</button>}
+        <button className="primary send-button" onClick={() => send(itemId)} disabled={loading || !f.url.trim()} title={f.url.trim() ? "Send (⌘↵)" : "Add a request URL before sending"}><Icon name="send" size={15} />{loading ? "Sending…" : "Send"}<kbd>↵</kbd></button>
       </div>
       {missing.length > 0 && <div className="hint">Unresolved variables: {missing.map((m) => <code key={m}>{`{{${m}}}`}</code>)} {!env && "— no environment selected"}</div>}
 
@@ -123,7 +138,7 @@ export function RequestPane({ itemId }: { itemId: string }) {
             <button className={tab === "params" ? "on" : ""} onClick={() => setTab("params")}>Params {count(f.params) > 0 && <sup>{count(f.params)}</sup>}</button>
             <button className={tab === "headers" ? "on" : ""} onClick={() => setTab("headers")}>Headers {count(f.headers) > 0 && <sup>{count(f.headers)}</sup>}</button>
             <button className={tab === "body" ? "on" : ""} onClick={() => setTab("body")}>Body {f.body.mode !== "none" && <sup>•</sup>}</button>
-            <button className={tab === "auth" ? "on" : ""} onClick={() => setTab("auth")}>Auth {f.auth.type !== "none" && <sup>•</sup>}</button>
+            <button className={tab === "auth" ? "on" : ""} onClick={() => setTab("auth")}>Authorization {f.auth.type !== "none" && <sup>•</sup>}</button>
           </div>
           <div className="subtab-body">
             {tab === "params" && <KVEditor rows={f.params} readOnly={!canEdit} onChange={(params) => editDraft(itemId, { params })} />}
@@ -163,7 +178,7 @@ function BodyEditor({ itemId, readOnly }: { itemId: string; readOnly: boolean })
         {body.mode === "json" && !readOnly && <button className="link" onClick={format}>Format</button>}
       </div>
       {(body.mode === "json" || body.mode === "text") && (
-        <textarea spellCheck={false} value={body.raw} readOnly={readOnly} onChange={(e) => set({ raw: e.target.value })} placeholder={body.mode === "json" ? '{\n  "name": "{{userName}}"\n}' : ""} />
+        <textarea aria-label="Request body" spellCheck={false} value={body.raw} readOnly={readOnly} onChange={(e) => set({ raw: e.target.value })} placeholder={body.mode === "json" ? '{\n  "name": "{{userName}}"\n}' : ""} />
       )}
       {body.mode === "form-urlencoded" && <KVEditor rows={body.form ?? []} readOnly={readOnly} onChange={(form) => set({ form })} />}
       {body.mode === "none" && <p className="muted">This request has no body.</p>}
@@ -206,7 +221,7 @@ function AuthEditor({ auth, onChange, readOnly }: { auth: AuthConfig; onChange(a
         </>
       )}
       {auth.type !== "none" && (
-        <p className="tip">💡 Requests are shared with your team. Put credentials in a <b>secret</b> environment variable like <code>{"{{token}}"}</code>, so each teammate uses their own value and nothing sensitive is synced.</p>
+        <p className="tip"><Icon name="shield" size={16} /><span>Requests are shared with your team. Put credentials in a <b>secret</b> environment variable like <code>{"{{token}}"}</code> so each teammate uses their own value.</span></p>
       )}
     </div>
   );

@@ -114,6 +114,23 @@ export interface Comment {
   created_at: string;
 }
 
+export interface CookieScope {
+  user_id: string;
+  workspace_id: string;
+  environment_id: string | null;
+}
+
+export interface StoredCookie {
+  name: string;
+  value: string;
+  domain: string;
+  path: string;
+  secure: boolean;
+  http_only: boolean;
+  host_only: boolean;
+  expires: number | null;
+}
+
 export interface HttpRequest {
   method: string;
   url: string;
@@ -121,6 +138,7 @@ export interface HttpRequest {
   body: string | null;
   timeout_ms?: number;
   insecure?: boolean;
+  cookie_scope?: CookieScope;
 }
 
 export interface HttpResponse {

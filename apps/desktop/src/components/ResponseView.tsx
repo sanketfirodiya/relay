@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useStore } from "../lib/store";
+import { Icon } from "./Icon";
 
 function fmtBytes(n: number) {
   if (n < 1024) return `${n} B`;
@@ -26,24 +27,24 @@ export function ResponseView({ itemId }: { itemId: string }) {
     return body;
   }, [state?.res, raw]);
 
-  if (!state) return <div className="response empty-response"><p className="muted">Send the request to see a response. <kbd>⌘</kbd>+<kbd>↵</kbd></p></div>;
-  if (state.loading) return <div className="response empty-response"><p className="muted">Waiting for response…</p></div>;
+  if (!state || state.loading) return <section className="response response-idle" aria-label="Response"><div className="response-section-title">Response{state?.loading && <span className="loading-dot" />}</div><div className="empty-response" role="status"><span className="response-mark"><Icon name={state?.loading ? "activity" : "terminal"} size={25} /></span><strong>{state?.loading ? "Waiting for a response…" : "Your response will appear here"}</strong><p>{state?.loading ? "The request is on its way." : <>Send your request, or press <kbd>⌘</kbd> <kbd>↵</kbd>.</>}</p></div></section>;
   if (state.error) return <div className="response"><div className="error-box"><b>Could not send request</b><pre>{state.error}</pre></div></div>;
   const res = state.res!;
 
   return (
     <div className="response">
       <div className="response-head">
+        <span className="response-section-title">Response</span>
         <div className="subtabs">
-          <button className={tab === "body" ? "on" : ""} onClick={() => setTab("body")}>Body</button>
-          <button className={tab === "headers" ? "on" : ""} onClick={() => setTab("headers")}>Headers <sup>{res.headers.length}</sup></button>
+          <button className={tab === "body" ? "on" : ""} aria-pressed={tab === "body"} onClick={() => setTab("body")}>Body</button>
+          <button className={tab === "headers" ? "on" : ""} aria-pressed={tab === "headers"} onClick={() => setTab("headers")}>Headers <sup>{res.headers.length}</sup></button>
         </div>
         <div className="meta">
           <span className={`status-pill s${String(res.status)[0]}`}>{res.status} {res.status_text}</span>
           <span>{res.elapsed_ms} ms</span>
           <span>{fmtBytes(res.size_bytes)}</span>
           {tab === "body" && <button className="link" onClick={() => setRaw(!raw)}>{raw ? "Pretty" : "Raw"}</button>}
-          {tab === "body" && <button className="link" onClick={() => navigator.clipboard.writeText(res.body)}>Copy</button>}
+          {tab === "body" && <button className="ghost icon-button" title="Copy response" aria-label="Copy response" onClick={async () => { try { await navigator.clipboard.writeText(res.body); useStore.getState().flash("Response copied"); } catch { useStore.getState().flash("Could not copy the response. Select and copy it manually."); } }}><Icon name="copy" size={14} /></button>}
         </div>
       </div>
       {tab === "body" ? (

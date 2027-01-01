@@ -29,6 +29,13 @@ export const localSecrets = {
     else delete all[key];
     write(`relay.secrets.${envId}`, all);
   },
+  /** Import must fail visibly if local secret storage is unavailable. */
+  setAll(envId: string, values: Record<string, string>) {
+    localStorage.setItem(`relay.secrets.${envId}`, JSON.stringify(values));
+  },
+  remove(envId: string) {
+    localStorage.removeItem(`relay.secrets.${envId}`);
+  },
 };
 
 const HISTORY_KEY = "relay.history";

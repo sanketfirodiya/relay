@@ -3,6 +3,10 @@
 
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
+mod cookies;
+use cookies::{CookieJars, CookieScope, StoredCookie};
+#[cfg(test)]
+mod tests;
 
 #[derive(Deserialize)]
 pub struct HttpRequest {
@@ -13,6 +17,7 @@ pub struct HttpRequest {
     timeout_ms: Option<u64>,
     #[serde(default)]
     insecure: bool,
+    cookie_scope: Option<CookieScope>,
 }
 
 #[derive(Serialize)]
@@ -27,13 +32,22 @@ pub struct HttpResponse {
 }
 
 #[tauri::command]
-async fn send_http(req: HttpRequest) -> Result<HttpResponse, String> {
-    let client = reqwest::Client::builder()
+async fn send_http(
+    req: HttpRequest,
+    jars: tauri::State<'_, CookieJars>,
+) -> Result<HttpResponse, String> {
+    execute_http(req, &jars).await
+}
+
+async fn execute_http(req: HttpRequest, jars: &CookieJars) -> Result<HttpResponse, String> {
+    let mut client = reqwest::Client::builder()
         .danger_accept_invalid_certs(req.insecure)
         .timeout(Duration::from_millis(req.timeout_ms.unwrap_or(30_000)))
-        .redirect(reqwest::redirect::Policy::limited(10))
-        .build()
-        .map_err(|e| e.to_string())?;
+        .redirect(reqwest::redirect::Policy::limited(10));
+    if let Some(scope) = &req.cookie_scope {
+        client = client.cookie_provider(jars.jar(scope)?);
+    }
+    let client = client.build().map_err(|e| e.to_string())?;
 
     let method = reqwest::Method::from_bytes(req.method.to_uppercase().as_bytes())
         .map_err(|_| format!("Invalid HTTP method: {}", req.method))?;
@@ -52,7 +66,12 @@ async fn send_http(req: HttpRequest) -> Result<HttpResponse, String> {
     let headers = resp
         .headers()
         .iter()
-        .map(|(k, v)| (k.to_string(), String::from_utf8_lossy(v.as_bytes()).into_owned()))
+        .map(|(k, v)| {
+            (
+                k.to_string(),
+                String::from_utf8_lossy(v.as_bytes()).into_owned(),
+            )
+        })
         .collect();
     let bytes = resp.bytes().await.map_err(describe_error)?;
     let elapsed_ms = started.elapsed().as_millis();
@@ -73,6 +92,35 @@ async fn send_http(req: HttpRequest) -> Result<HttpResponse, String> {
     })
 }
 
+#[tauri::command]
+fn list_cookies(
+    scope: CookieScope,
+    jars: tauri::State<'_, CookieJars>,
+) -> Result<Vec<StoredCookie>, String> {
+    cookies::list(&jars, &scope)
+}
+
+#[tauri::command]
+fn delete_cookie(
+    scope: CookieScope,
+    domain: String,
+    path: String,
+    name: String,
+    jars: tauri::State<'_, CookieJars>,
+) -> Result<(), String> {
+    cookies::remove(&jars, &scope, &domain, &path, &name)
+}
+
+#[tauri::command]
+fn clear_cookies(scope: CookieScope, jars: tauri::State<'_, CookieJars>) -> Result<(), String> {
+    jars.clear(&scope)
+}
+
+#[tauri::command]
+fn clear_cookie_jars(jars: tauri::State<'_, CookieJars>) -> Result<(), String> {
+    jars.clear_all()
+}
+
 fn describe_error(e: reqwest::Error) -> String {
     if e.is_timeout() {
         "Request timed out".into()
@@ -86,7 +134,14 @@ fn describe_error(e: reqwest::Error) -> String {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![send_http])
+        .manage(CookieJars::default())
+        .invoke_handler(tauri::generate_handler![
+            send_http,
+            list_cookies,
+            delete_cookie,
+            clear_cookies,
+            clear_cookie_jars
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Relay");
 }
